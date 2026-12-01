@@ -71,7 +71,8 @@ class ItemsTest extends TestCase
         Item::factory()->archived()->create(['name' => 'Old Syrup', 'category_id' => $this->medications->id]);
         $this->receive($gloves, 'GL-77', 10, 1, null);
 
-        $this->assertSame([$paracetamol->id, $gloves->id], $this->getJson('/api/inventory')->json('*.id'));
+        // Newest first.
+        $this->assertSame([$gloves->id, $paracetamol->id], $this->getJson('/api/inventory')->json('*.id'));
         $this->assertSame([$paracetamol->id], $this->getJson('/api/inventory?search=PARA')->json('*.id'));
         $this->assertSame([$paracetamol->id], $this->getJson('/api/inventory?search=medic')->json('*.id'));
         $this->assertSame([$gloves->id], $this->getJson('/api/inventory?search=pack')->json('*.id'));

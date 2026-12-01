@@ -28,12 +28,12 @@ class ItemService
         private readonly StockService $stock,
     ) {}
 
-    /** The active inventory, oldest first, or only the items that match $search. */
+    /** The active inventory, newest first, or only the items that match $search. */
     public function list(?string $search): Collection
     {
         return $this->withFigures(Item::query()->active())
             ->tap(fn (Builder $query) => $this->search($query, $search))
-            ->orderBy('id')
+            ->orderByDesc('id')
             ->get();
     }
 

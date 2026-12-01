@@ -913,6 +913,7 @@ try {
     const valueRows = await reports.getReportApi('inventory_value', query);
     const criticalReport = await reports.getReportApi('critical_items', query);
     const list = await inventory.getInventoryItemsApi();
+    assert.deepEqual(list.map((row) => row.id), list.map((row) => row.id).sort((a, b) => b - a), 'newest item first');
     for (const listed of list) {
       const inSummary = summaryReport.rows.find((row) => row.itemId === listed.id);
       const inValue = valueRows.rows.find((row) => row.itemId === listed.id);

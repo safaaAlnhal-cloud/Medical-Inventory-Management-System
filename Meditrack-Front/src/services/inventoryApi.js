@@ -159,11 +159,11 @@ const searchItems = (db, items, search) => {
 
 // ---- Service -----------------------------------------------------------------------------------
 
-// The active inventory: archived items are never included.
+// The active inventory, newest item first: archived items are never included.
 export const getInventoryItemsApi = async ({ search = '' } = {}) => {
   const dtos = await request({
     api: () => http.get('/inventory', { params: { search: search || undefined } }),
-    mock: (db) => searchItems(db, selectInventory(db), search),
+    mock: (db) => searchItems(db, selectInventory(db), search).sort((a, b) => b.id - a.id),
   });
   return dtos.map(mapItem);
 };
