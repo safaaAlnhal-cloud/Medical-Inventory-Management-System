@@ -38,10 +38,3 @@ export const buildDonutGradient = (values, colors = DONUT_COLORS) => {
   });
   return `conic-gradient(${stops.join(', ')})`;
 };
-
-// Page numbers to show around the current page.
-export const getPageWindow = (page, totalPages, size = 5) => {
-  const first = Math.max(1, Math.min(page - Math.floor(size / 2), totalPages - size + 1));
-  const last = Math.min(totalPages, first + size - 1);
-  return Array.from({ length: last - first + 1 }, (_, index) => first + index);
-};

@@ -935,7 +935,7 @@ characters after trimming (`422`), and unique, case-insensitive (`409`, field `n
 
 | Method | Endpoint | Access | Notes |
 |---|---|---|---|
-| GET | `/inventory?search=` | Any signed-in user | Returns `Item[]`, **active items only**. `search` matches name, category name, unit, batch number |
+| GET | `/inventory?search=` | Any signed-in user | Returns `Item[]`, **active items only**, newest first (`id` descending). `search` matches name, category name, unit, batch number |
 | GET | `/inventory/archived?search=` | Any signed-in user | Returns `Item[]`, **archived items only**, most recently archived first. Same search fields |
 | GET | `/inventory/batches/lookup` | Any signed-in user | Returns `[{ "id", "itemId", "batchNumber", "manufacturerId" }]` for **every** batch ever received, including used-up ones, those whose receipt was cancelled and those of archived items, ordered by `id`. Used to show the batch number for a `batchId`. **Implemented** (backend) |
 | GET | `/inventory/lookup` | Any signed-in user | Returns `[{ "id", "name", "unit", "archived" }]` for **all** items, including archived ones, so old transactions can still show the item name |
@@ -1483,7 +1483,7 @@ the order each endpoint should use is given with that endpoint. The alert priori
 
 **Pagination.** Only `/reports/:type` is paginated by the server (`page`, `pageSize`, and
 `pagination` in the response). Every other list endpoint returns all rows, and the Inventory and
-Transactions pages show the first 10 / 8 with a "View All" button. That is a **known limitation**:
+Transactions pages split the loaded rows into pages of 10 / 8 in the browser. Loading every row is a **known limitation**:
 it is fine for the demo data and will not scale. **Decided (decision 9):** `/inventory`,
 `/transactions/*`, `/users` and `/notifications` stay unpaginated for now, and the three lookup
 endpoints (`/inventory/lookup`, `/inventory/batches/lookup`, `/users/directory`), which return

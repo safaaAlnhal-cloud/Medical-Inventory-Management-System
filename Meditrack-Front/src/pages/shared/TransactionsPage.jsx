@@ -8,6 +8,7 @@ import BarcodeScanPanel from '../../components/inventory/BarcodeScanPanel';
 import InlineAlert from '../../components/common/InlineAlert';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
+import Pagination from '../../components/common/Pagination';
 import TransactionHistoryModal from '../../components/transactions/TransactionHistoryModal';
 import { OUTGOING_REASON_LABELS, OUTGOING_REASONS, TRANSACTION_STATUS, TRANSACTION_STATUS_LABELS, TRANSACTION_TYPE_LABELS, TRANSACTION_TYPES } from '../../constants/inventory';
 import { useNotifications } from '../../context/NotificationsContext';
@@ -15,6 +16,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { useCreateParam } from '../../hooks/useCreateParam';
 import { useLookups } from '../../hooks/useLookups';
+import { usePagination } from '../../hooks/usePagination';
 import { useSearchQuery } from '../../hooks/useSearchQuery';
 import { getErrorMessage, getFieldErrors } from '../../services/apiError';
 import { getInventoryItemsApi } from '../../services/inventoryApi';
@@ -38,7 +40,7 @@ const { INCOMING, OUTGOING } = TRANSACTION_TYPES;
 const ADD_TYPES = [INCOMING, OUTGOING];
 const EMPTY_LIST = [];
 const NO_ERRORS = {};
-const DEFAULT_PAGE_SIZE = 8;
+const PAGE_SIZE = 8;
 
 const newIncomingForm = () => ({
   itemId: '', quantity: '', unitCost: '', date: toISODate(), expiryDate: '', batchNumber: '', supplier: '', manufacturer: '', manufacturingDate: '',
@@ -251,7 +253,6 @@ const TransactionsPage = () => {
   const [selectedItemId, setSelectedItemId] = useState('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [showAll, setShowAll] = useState(false);
 
   const [isDateDropdownOpen, setIsDateDropdownOpen] = useState(false);
   const dateDropdownRef = useRef(null);
@@ -314,7 +315,8 @@ const TransactionsPage = () => {
   }, []);
 
   const isIncomingTab = activeTab === INCOMING;
-  const displayedTransactions = showAll ? transactions : transactions.slice(0, DEFAULT_PAGE_SIZE);
+  const pagination = usePagination(transactions, PAGE_SIZE, `${activeTab}|${search}|${filterItemId ?? 'all'}|${fromDate}|${toDate}`);
+  const displayedTransactions = pagination.rows;
   const hasActiveFilters = selectedItemId !== 'all' || fromDate || toDate;
   // The Outgoing form's batch list comes from the service already in order: the chosen
   // manufacturer's batches first, nearest expiry first, expired ones last.
@@ -347,10 +349,7 @@ const TransactionsPage = () => {
   const { data: loadedEditBatches, loading: editBatchesLoading } = useAsyncData(loadEditBatches, EMPTY_LIST);
   const editBatches = editBatchesLoading ? EMPTY_LIST : loadedEditBatches;
 
-  const switchTab = (tab) => {
-    setActiveTab(tab);
-    setShowAll(false);
-  };
+  const switchTab = (tab) => setActiveTab(tab);
 
   const handleResetFilters = () => {
     setSelectedItemId('all');
@@ -393,6 +392,8 @@ const TransactionsPage = () => {
       else await createOutgoingTransactionApi(payload);
       setOpenModal(null);
       showSuccess(type === INCOMING ? 'Incoming stock recorded.' : 'Outgoing stock recorded.');
+      // The newest transaction is listed first, so it is on page 1.
+      pagination.setPage(1);
       if (activeTab === type) reload(); else switchTab(type);
       reloadInventory();
       reloadLookups();
@@ -658,12 +659,8 @@ const TransactionsPage = () => {
             </table>
           </div>
 
-          {!loading && transactions.length > DEFAULT_PAGE_SIZE && (
-            <div className="p-4 border-t border-slate-100 flex justify-center bg-slate-50/50">
-              <button type="button" onClick={() => setShowAll(!showAll)} className="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer">
-                {showAll ? 'Show Less' : `View All (${transactions.length})`}
-              </button>
-            </div>
+          {!loading && pagination.totalPages > 1 && (
+            <Pagination label="Transaction pages" pagination={pagination} onPageChange={pagination.setPage} showRange />
           )}
         </div>
       </main>

@@ -10,6 +10,7 @@ import FormField, { inputClassName } from '../../components/common/FormField';
 import InlineAlert from '../../components/common/InlineAlert';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
+import Pagination from '../../components/common/Pagination';
 import { UNITS } from '../../constants/inventory';
 import { ROLES } from '../../constants/users';
 import { useAuth } from '../../context/AuthContext';
@@ -17,6 +18,7 @@ import { useNotifications } from '../../context/NotificationsContext';
 import { useToast } from '../../context/ToastContext';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { useCreateParam } from '../../hooks/useCreateParam';
+import { usePagination } from '../../hooks/usePagination';
 import { useSearchQuery } from '../../hooks/useSearchQuery';
 import { getErrorMessage, getFieldErrors } from '../../services/apiError';
 import { createCategoryApi, deleteCategoryApi, getCategoriesApi, updateCategoryApi } from '../../services/categoriesApi';
@@ -38,7 +40,7 @@ import { resolveId, sameId } from '../../utils/ids';
 import { STATUS_LABELS, STOCK_STATUS } from '../../utils/stock';
 
 const EMPTY_LIST = [];
-const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE = 10;
 const VIEWS = { ACTIVE: 'active', ARCHIVED: 'archived' };
 const STOCK_STATUS_OPTIONS = [STOCK_STATUS.AVAILABLE, STOCK_STATUS.LOW, STOCK_STATUS.OUT];
 const STATUS_CLASSES = {
@@ -83,7 +85,6 @@ const InventoryPage = () => {
 
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
-  const [showAllItems, setShowAllItems] = useState(false);
 
   // Item add / edit modal: null (closed), { item: null } (add) or { item } (edit).
   const [itemModal, setItemModal] = useState(null);
@@ -122,10 +123,7 @@ const InventoryPage = () => {
   const defaultCategoryId = categories[0] ? String(categories[0].id) : '';
   const categoryLabel = (id) => categories.find((category) => sameId(category.id, id))?.name ?? EMPTY_VALUE;
 
-  const switchView = (next) => {
-    setView(next);
-    setShowAllItems(false);
-  };
+  const switchView = (next) => setView(next);
 
   const openAddModal = useCallback(() => {
     setItemForm(EMPTY_ITEM_FORM);
@@ -193,7 +191,8 @@ const InventoryPage = () => {
     const matchesStatus = isArchivedView || selectedStatus === 'all' || item.status === selectedStatus;
     return matchesCategory && matchesStatus;
   });
-  const displayedItems = showAllItems ? filteredItems : filteredItems.slice(0, DEFAULT_PAGE_SIZE);
+  const pagination = usePagination(filteredItems, PAGE_SIZE, `${view}|${search}|${selectedCategory}|${selectedStatus}`);
+  const displayedItems = pagination.rows;
 
   const handleSaveItem = async (e) => {
     e.preventDefault();
@@ -218,6 +217,8 @@ const InventoryPage = () => {
         showSuccess('Item added successfully.');
         // A new item is an active item: make sure the list it appears in is the one on screen.
         if (isArchivedView) switchView(VIEWS.ACTIVE);
+        // The newest item is listed first, so it is on page 1.
+        pagination.setPage(1);
       }
       setItemModal(null);
       reloadItems();
@@ -469,12 +470,8 @@ const InventoryPage = () => {
             </table>
           </div>
 
-          {!loading && filteredItems.length > DEFAULT_PAGE_SIZE && (
-            <div className="p-4 bg-slate-50/60 border-t border-slate-100 flex justify-center">
-              <button type="button" onClick={() => setShowAllItems((prev) => !prev)} className="px-5 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl shadow-sm transition cursor-pointer flex items-center gap-2">
-                {showAllItems ? 'Show Less' : `View All (${filteredItems.length} items)`}
-              </button>
-            </div>
+          {!loading && pagination.totalPages > 1 && (
+            <Pagination label="Inventory pages" pagination={pagination} onPageChange={pagination.setPage} showRange />
           )}
         </div>
       </main>

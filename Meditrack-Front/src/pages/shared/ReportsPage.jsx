@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from 'react';
-import { FileText, FileSpreadsheet, Calendar, Tag, Package, X, ChevronLeft, ChevronRight, Play } from 'lucide-react';
+import { FileText, FileSpreadsheet, Calendar, Tag, Package, X, Play } from 'lucide-react';
 import { ErrorState, TableState } from '../../components/common/DataState';
 import PageHeader from '../../components/common/PageHeader';
+import Pagination from '../../components/common/Pagination';
 import { useToast } from '../../context/ToastContext';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { useLookups } from '../../hooks/useLookups';
@@ -13,7 +14,7 @@ import { downloadFile } from '../../utils/downloadFile';
 import { formatDate, getInitial } from '../../utils/formatters';
 import { resolveId } from '../../utils/ids';
 import { printReport } from '../../utils/printReport';
-import { buildDonutGradient, DATE_RANGES, DEFAULT_DATE_RANGE, DONUT_COLORS, getPageWindow, resolveDateRange } from '../../utils/reports';
+import { buildDonutGradient, DATE_RANGES, DEFAULT_DATE_RANGE, DONUT_COLORS, resolveDateRange } from '../../utils/reports';
 import { REPORT_TABS, REPORT_VIEWS } from './reportConfig';
 
 const PAGE_SIZE = 5;
@@ -298,27 +299,7 @@ const ReportsPage = () => {
             </table>
           </div>
 
-          <div className="p-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white">
-            <button type="button" onClick={() => setPage(pagination.page - 1)} disabled={loading || pagination.page <= 1} className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:bg-white">
-              <ChevronLeft className="w-4 h-4" /> Previous
-            </button>
-            <div className="flex items-center gap-1">
-              {getPageWindow(pagination.page, pagination.totalPages).map((pageNumber) => (
-                <button
-                  type="button"
-                  key={pageNumber}
-                  onClick={() => setPage(pageNumber)}
-                  aria-current={pageNumber === pagination.page ? 'page' : undefined}
-                  className={`w-8 h-8 rounded-lg text-xs font-extrabold flex items-center justify-center transition cursor-pointer ${pageNumber === pagination.page ? 'bg-[#115e54] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}
-                >
-                  {pageNumber}
-                </button>
-              ))}
-            </div>
-            <button type="button" onClick={() => setPage(pagination.page + 1)} disabled={loading || pagination.page >= pagination.totalPages} className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:bg-white">
-              Next <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+          <Pagination label="Report pages" pagination={pagination} onPageChange={setPage} disabled={loading} />
         </div>
 
         <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col gap-5 xl:order-first">
