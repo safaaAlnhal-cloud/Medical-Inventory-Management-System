@@ -207,8 +207,10 @@ class ItemService
             ->orWhereHas('batches', fn (Builder $batch) => $batch->where('quantity', '>', 0)->where(fn (Builder $batchMatches) => $batchMatches
                 ->where('batch_number', 'like', $like)
                 ->orWhereHas('manufacturer', $manufacturerMatches)))
+            // LOWER(): the barcode column compares case exactly on MySQL (binary collation), but
+            // the search ignores case like every other field here.
             ->orWhereHas('barcodes', fn (Builder $barcode) => $barcode
-                ->where('barcode', 'like', $like)
+                ->whereRaw('LOWER(barcode) LIKE ?', [$like])
                 ->orWhereHas('manufacturer', $manufacturerMatches)));
     }
 

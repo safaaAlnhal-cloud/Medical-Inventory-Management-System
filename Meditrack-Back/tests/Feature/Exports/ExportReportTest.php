@@ -207,7 +207,10 @@ class ExportReportTest extends TestCase
 
         $log = ReportExport::sole();
         $this->assertSame([$this->sara->id, 'movement_history', 'csv', 4], [$log->user_id, $log->report_type->value, $log->format->value, $log->row_count]);
-        $this->assertSame(['from' => '2026-10-20', 'to' => '2026-11-19', 'itemId' => $this->gloves->id], $log->filters);
+        // MySQL's JSON column reorders the keys, so compare them sorted.
+        $filters = $log->filters;
+        ksort($filters);
+        $this->assertSame(['from' => '2026-10-20', 'itemId' => $this->gloves->id, 'to' => '2026-11-19'], $filters);
         $this->assertSame(['2026-10-20', '2026-11-19'], [$log->period_from->toDateString(), $log->period_to->toDateString()]);
         $this->assertTrue($log->exported_at->equalTo(now()));
     }
