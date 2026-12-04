@@ -94,6 +94,16 @@ class BarcodesTest extends TestCase
         $this->getJson('/api/inventory/by-barcode/999')->assertNotFound();
     }
 
+    public function test_barcodes_that_differ_only_in_case_are_different_barcodes(): void
+    {
+        $other = Item::factory()->create(['name' => 'Gloves']);
+        ItemBarcode::factory()->create(['item_id' => $this->item->id, 'barcode' => 'Ab-1', 'manufacturer_id' => $this->pharmaco->id]);
+        ItemBarcode::factory()->create(['item_id' => $other->id, 'barcode' => 'ab-1', 'manufacturer_id' => $this->pharmaco->id]);
+
+        $this->getJson('/api/inventory/by-barcode/Ab-1')->assertOk()->assertJsonPath('item.id', $this->item->id);
+        $this->getJson('/api/inventory/by-barcode/ab-1')->assertOk()->assertJsonPath('item.id', $other->id);
+    }
+
     public function test_a_scan_finds_an_archived_item_marked_archived(): void
     {
         $this->item->forceFill(['archived_at' => now()])->save();
@@ -106,9 +116,11 @@ class BarcodesTest extends TestCase
     {
         $this->item->update(['active_ingredient' => 'Acetaminophen']);
         ItemBarcode::factory()->create(['item_id' => $this->item->id, 'barcode' => '6251234567890', 'manufacturer_id' => $this->pharmaco->id]);
+        ItemBarcode::factory()->create(['item_id' => $this->item->id, 'barcode' => 'Xq-77', 'manufacturer_id' => $this->pharmaco->id]);
         Item::factory()->create(['name' => 'Gloves']);
 
-        foreach (['625123', 'pharma', 'acetamin'] as $search) {
+        // The search ignores case, the barcode included (unlike the scan).
+        foreach (['625123', 'pharma', 'acetamin', 'xq-7'] as $search) {
             $this->assertSame([$this->item->id], $this->getJson("/api/inventory?search={$search}")->json('*.id'), $search);
         }
     }
