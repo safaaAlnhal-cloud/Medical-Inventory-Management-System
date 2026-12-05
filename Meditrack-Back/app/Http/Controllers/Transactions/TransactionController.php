@@ -12,10 +12,12 @@ use App\Models\Transaction;
 use App\Services\TransactionService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Corrections to an existing transaction of any type (incoming, outgoing or disposal):
- * BACKEND_HANDOFF.md section 4.5. Any signed-in user may make them (decision 5).
+ * BACKEND_HANDOFF.md section 4.5. The admin may make them on any transaction; a storekeeper only
+ * on their own, within 24 hours of recording it (TransactionPolicy, decision 2).
  */
 class TransactionController extends Controller
 {
@@ -55,9 +57,14 @@ class TransactionController extends Controller
         return TransactionRevisionResource::collection($this->transactions->revisions($transaction));
     }
 
-    /** PATCH /transactions/{transaction}/cancel: no body; who cancelled it comes from the token. */
+    /**
+     * PATCH /transactions/{transaction}/cancel: no body; who cancelled it comes from the token.
+     * 403 for a storekeeper outside their own last 24 hours (TransactionPolicy).
+     */
     public function cancel(Request $request, Transaction $transaction): TransactionResource
     {
+        Gate::authorize('change', $transaction);
+
         return TransactionResource::make($this->transactions->cancel($transaction, $request->user()));
     }
 }

@@ -125,6 +125,7 @@ class UpdateTransactionTest extends TestCase
         $batch = $this->receive(10, 5, date: '2026-11-01', expiryDate: '2026-11-10');
         $issue = $this->issue($batch, 4, date: '2026-11-01');
         $this->travelTo('2026-11-13 10:00');                         // expired since
+        $this->actingAsAdmin();                                      // 12 days later: the admin's edit
 
         // 6 boxes really left on 1 Nov, while the batch was usable: the record is corrected.
         $this->edit($issue, ['quantity' => 6])->assertOk();
@@ -145,6 +146,7 @@ class UpdateTransactionTest extends TestCase
         $early = $this->issue($usable, 2, date: '2026-11-03');
         $this->travelTo('2026-11-08 10:00');
         $late = $this->issue($usable, 2, date: '2026-11-08');
+        $this->actingAsAdmin();                                      // $early is 5 days old: the admin's edit
 
         $this->edit($early, ['batchId' => $expired->id])->assertOk();
         $this->edit($late, ['batchId' => $expired->id])->assertStatus(422)->assertJsonValidationErrors('date');
@@ -225,6 +227,7 @@ class UpdateTransactionTest extends TestCase
         $batch = $this->receive(10, 5, date: '2026-11-01', expiryDate: '2026-11-05');
         $receipt = $this->receiptOf($batch);
         $this->travelTo('2026-11-13 10:00');
+        $this->actingAsAdmin();                                      // 12 days later: the admin's edit
 
         $this->edit($receipt, ['date' => '2026-11-06'])
             ->assertStatus(422)
@@ -348,7 +351,7 @@ class UpdateTransactionTest extends TestCase
 
         $this->edit($receipt, ['quantity' => 8, 'unitCost' => 4.5])->assertOk();
         $this->travel(1)->minutes();
-        $admin = User::factory()->create();
+        $admin = User::factory()->admin()->create();
         $this->actingAsAdmin($admin);
         $this->edit($receipt, ['manufacturer' => 'Nova Pharma'])->assertOk();
         $editedAt = now()->toISOString();

@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Transactions;
 
+use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * PUT /transactions/{id}: BACKEND_HANDOFF.md, "Editing transactions". The shape of each field
@@ -22,9 +24,10 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class UpdateTransactionRequest extends FormRequest
 {
-    public function authorize(): bool
+    /** 403 with TransactionPolicy::DENIED for a storekeeper outside their own last 24 hours. */
+    public function authorize(): Response
     {
-        return true;
+        return Gate::inspect('change', $this->route('transaction'));
     }
 
     /**

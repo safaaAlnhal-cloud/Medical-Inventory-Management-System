@@ -649,8 +649,24 @@ try {
     assert.equal((await findItem(2)).quantity, before.quantity);
     assert.ok((await transactions.getOutgoingTransactionsApi()).some((row) => row.id === saved.id && row.status === 'cancelled'));
     await rejection(transactions.cancelTransactionApi(saved.id), 409);
-    // An incoming transaction whose batch has been issued from cannot be cancelled.
+    // An incoming transaction whose batch has been issued from cannot be cancelled. It is an old
+    // seed transaction, so only the admin may try (see the next check).
+    await signIn(ADMIN);
     await rejection(transactions.cancelTransactionApi(17), 409);
+  });
+
+  check('edit and cancel: a storekeeper only their own within 24 hours, the admin any', async () => {
+    const denied = 'You can only edit or cancel transactions you recorded in the last 24 hours. Ask the Admin to change this transaction.';
+    await signIn(STOREKEEPER);
+    // Seed transaction 2 is Omar's own, 140 days old; 5 was recorded by another storekeeper.
+    for (const id of [2, 5]) {
+      assert.equal((await rejection(transactions.cancelTransactionApi(id), 403)).message, denied);
+      assert.equal((await rejection(transactions.updateTransactionApi(id, {}), 403)).message, denied);
+    }
+    assert.ok((await transactions.getOutgoingTransactionsApi()).filter((row) => [2, 5].includes(row.id)).every((row) => row.status === 'active'));
+
+    await signIn(ADMIN);
+    assert.equal((await transactions.cancelTransactionApi(5)).status, 'cancelled');
   });
 
   // ---- Values and reports -----------------------------------------------------------------------

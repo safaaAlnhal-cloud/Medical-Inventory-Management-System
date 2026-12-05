@@ -1015,11 +1015,11 @@ button). It needs no new endpoint: everything is on the `Item`.
 | POST | `/transactions/incoming` | Any signed-in user |
 | GET | `/transactions/outgoing?search=&itemId=&from=&to=` | Any signed-in user |
 | POST | `/transactions/outgoing` | Any signed-in user |
-| PUT | `/transactions/:id` | Any signed-in user |
+| PUT | `/transactions/:id` | Admin: any. Storekeeper: own, within 24 hours (decision 2) |
 | GET | `/transactions/:id/batch-options?itemId=` | Any signed-in user |
 | GET | `/transactions/:id/revisions` | Any signed-in user |
 | POST | `/transactions/disposal` | Any signed-in user |
-| PATCH | `/transactions/:id/cancel` | Any signed-in user |
+| PATCH | `/transactions/:id/cancel` | Admin: any. Storekeeper: own, within 24 hours (decision 2) |
 
 `GET` returns `Transaction[]` of that type, newest first (`createdAt` descending), **including
 cancelled transactions** (the page shows them with a Cancelled badge).
@@ -1162,9 +1162,16 @@ found; `409` if it is already cancelled, if it belongs to an archived item, or i
 incoming transaction whose batch has active outgoing transactions. All rules are in "Cancelled
 transactions" in section 3.
 
-**Decided:** any signed-in user (admin or storekeeper) may record, edit and cancel any
-transaction, including one recorded by someone else, and record disposals. Who recorded,
-edited and cancelled it is always kept (`recordedBy`, the edit history, `cancelledBy`).
+**Decided:** any signed-in user (admin or storekeeper) may record transactions and disposals.
+**Editing and cancelling** (changed 2026-12-05, decision 2): the admin may edit or cancel any
+transaction at any time; a storekeeper only one they recorded themselves (`recordedBy`), within
+24 hours of recording it (`createdAt`, not `date`). Otherwise `403` with "You can only edit or
+cancel transactions you recorded in the last 24 hours. Ask the Admin to change this
+transaction." The permission is checked before anything else (a `403` comes before a `409` or a
+`422`). Backend: `app/Policies/TransactionPolicy.php`; frontend and mock:
+`src/utils/transactionPermissions.js`, which also disables the Edit and Cancel buttons on the
+Transactions page. Who recorded, edited and cancelled a transaction is always kept
+(`recordedBy`, the edit history, `cancelledBy`).
 
 ### 4.6 Notifications
 
@@ -1578,7 +1585,7 @@ nothing is built for them. Rows 19–27 come from the supervisor's review; 19–
 | # | Question | Status | Answer / current behaviour |
 |---|---|---|---|
 | 1 | May an item with stock be archived, and what happens to the stock? | Decided | Refused with `409` until the stock is 0 and no expired stock awaits disposal |
-| 2 | Who may archive / restore items, and edit or cancel transactions recorded by someone else? | Decided | Any signed-in user (admin or storekeeper). Who recorded, edited and cancelled is kept |
+| 2 | Who may archive / restore items, and edit or cancel transactions recorded by someone else? | Decided | Archive / restore: any signed-in user. Edit / cancel (changed 2026-12-05 after the supervisor's review): the admin any transaction at any time; a storekeeper only their own, within 24 hours of recording it (`403` otherwise). Who recorded, edited and cancelled is kept |
 | 3 | Must quantities be whole numbers? | Decided | Yes, quantities and `minQty`, from 1 to 1,000,000 (`minQty` from 0), in the backend and the mock |
 | 4 | May a transaction be dated in the future? May an already expired batch be received? | Decided | No future dates. A batch whose `expiryDate` is before its receipt `date` is refused; `expiryDate` may be `null` |
 | 5 | Who may record an expired stock disposal? | Decided | Any signed-in user (issuing expired stock is refused for everyone) |

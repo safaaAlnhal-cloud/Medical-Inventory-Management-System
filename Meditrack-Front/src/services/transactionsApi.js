@@ -1,6 +1,7 @@
 import { OUTGOING_REASON_LABELS, OUTGOING_REASONS, TRANSACTION_STATUS, TRANSACTION_TYPES } from '../constants/inventory';
 import { parseDate, toISODate } from '../utils/dates';
 import { formatDate } from '../utils/formatters';
+import { CHANGE_DENIED_MESSAGE, canChangeTransaction } from '../utils/transactionPermissions';
 import { EXPIRY_STATUS, getExpiryStatus } from '../utils/stock';
 import { http } from './apiAxios';
 import { ApiError } from './apiError';
@@ -365,8 +366,15 @@ const findTransaction = (db, id) => {
 //   incoming cancelled: the batch it created is no longer in stock. This is refused while
 //                       stock issued from that batch is still active, because the batch would
 //                       end up with a negative quantity.
+// 403 unless the signed-in user may change it (backend: TransactionPolicy). Checked before the
+// transaction's own state, as the backend does.
+const assertCanChange = (transaction) => {
+  if (!canChangeTransaction(requireCurrentUser(), transaction)) throw new ApiError(CHANGE_DENIED_MESSAGE, { status: 403 });
+};
+
 const cancelMock = (db, id) => {
   const transaction = findTransaction(db, id);
+  assertCanChange(transaction);
   if (!isActiveTransaction(transaction)) throw new ApiError('This transaction has already been cancelled.', { status: 409 });
   assertItemNotArchived(db, transaction);
 
@@ -429,6 +437,7 @@ const selectBatchOptions = (db, transaction, itemId) =>
 // new item's current Average Cost, exactly as for a newly recorded outgoing transaction.
 const updateMock = (db, id, payload) => {
   const transaction = findTransaction(db, id);
+  assertCanChange(transaction);
   if (!isActiveTransaction(transaction)) throw invalid('A cancelled transaction cannot be edited.', 409);
   assertItemNotArchived(db, transaction);
   // A disposal is an audit record of one expired batch. It is corrected by cancelling it and

@@ -125,13 +125,13 @@ class CancelTransactionTest extends TestCase
         $this->assertTrue(Transaction::find($issue)->isActive());
     }
 
-    public function test_any_signed_in_user_can_cancel_and_an_unknown_id_is_404(): void
+    public function test_the_admin_can_cancel_what_someone_else_recorded_and_an_unknown_id_is_404(): void
     {
         $issue = $this->issue($this->receive(10, 4), 3);
 
         $this->cancel(999)->assertNotFound();
 
-        $admin = User::factory()->create();
+        $admin = User::factory()->admin()->create();
         $this->actingAsAdmin($admin);
         $this->cancel($issue)->assertOk()->assertJsonPath('cancelledBy', $admin->id)
             ->assertJsonPath('recordedBy', $this->user->id);
