@@ -11,6 +11,7 @@ import PageHeader from '../../components/common/PageHeader';
 import Pagination from '../../components/common/Pagination';
 import TransactionHistoryModal from '../../components/transactions/TransactionHistoryModal';
 import { OUTGOING_REASON_LABELS, OUTGOING_REASONS, TRANSACTION_STATUS, TRANSACTION_STATUS_LABELS, TRANSACTION_TYPE_LABELS, TRANSACTION_TYPES } from '../../constants/inventory';
+import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationsContext';
 import { useToast } from '../../context/ToastContext';
 import { useAsyncData } from '../../hooks/useAsyncData';
@@ -35,6 +36,7 @@ import { toISODate } from '../../utils/dates';
 import { CURRENCY_SYMBOL, EMPTY_VALUE, formatCurrency, formatDate, formatDateTime, formatNumber } from '../../utils/formatters';
 import { resolveId, sameId } from '../../utils/ids';
 import { EXPIRY_STATUS } from '../../utils/stock';
+import { canChangeTransaction } from '../../utils/transactionPermissions';
 
 const { INCOMING, OUTGOING } = TRANSACTION_TYPES;
 const ADD_TYPES = [INCOMING, OUTGOING];
@@ -246,6 +248,7 @@ const OutgoingFields = ({ form, onChange, items, batches, batchesLoading = false
 const TransactionsPage = () => {
   const search = useSearchQuery();
   const { showSuccess } = useToast();
+  const { user } = useAuth();
   const { refreshUnreadCount } = useNotifications();
   const { items: lookupItems, itemName, userName, batchNumber, reloadLookups } = useLookups();
 
@@ -603,8 +606,15 @@ const TransactionsPage = () => {
                     // A cancelled transaction stays listed, greyed out. It and the transactions
                     // of an archived item are history and can no longer be changed.
                     const isDisposalRow = row.reason === OUTGOING_REASONS.EXPIRED_DISPOSAL;
-                    const locked = isCancelled || isArchived;
-                    const lockedReason = isCancelled ? 'This transaction is cancelled' : 'This item is deactivated. Reactivate it to change its transactions';
+                    // A storekeeper changes only their own transactions, within 24 hours of
+                    // recording them; anything else is the admin's (utils/transactionPermissions.js).
+                    const notAllowed = !canChangeTransaction(user, row);
+                    const locked = isCancelled || isArchived || notAllowed;
+                    const lockedReason = isCancelled
+                      ? 'This transaction is cancelled'
+                      : isArchived
+                        ? 'This item is deactivated. Reactivate it to change its transactions'
+                        : 'Only the Admin can change this transaction. You can change your own within 24 hours of recording them';
                     // Disposals are recorded from the Inventory page (an expired batch's Dispose button).
                     // Here they are history: listed and cancellable, but not editable.
                     const editLocked = locked || isDisposalRow;
