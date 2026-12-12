@@ -23,20 +23,25 @@ use Illuminate\Support\Facades\DB;
  * disposal, a batch expiring soon, a past disposal, edited transactions with their history,
  * cancelled incoming and outgoing transactions, a deactivated item, an item deactivated and
  * reactivated, six categories (the Inventory Value donut shows four and "Other") and an expired
- * account. Not in the mock: the mock checks are built on the mock's own figures.
+ * account, a barcode with letters (compared case-sensitively), and transactions from the last
+ * 24 hours for the storekeeper edit and cancel rule. Not in the mock: the mock checks are built on
+ * the mock's own figures.
  *
  * Every change goes through the services the API uses, at the time it "happened": the clock is
  * moved to that moment first (Carbon::setTestNow), so created_at, edited_at, cancelled_at and
  * archived_at are those times, and each rule is checked as it would have been then. Dates are
  * relative to today, so expiry warnings stay meaningful whenever the seeder is run.
  *
- * Expected stock: Ibuprofen 125, Omeprazole 12 (low), Cetirizine 30 + 20 expired, Povidone-Iodine
- * 20 (expiring soon), Alcohol Swabs 100, Glucose Test Strips 0 (out), Digital Thermometer 0
- * (never stocked), Salbutamol 25, Nebulizer Masks 0 (deactivated), Face Masks 110.
+ * Expected stock: Ibuprofen 115, Omeprazole 12 (low), Cetirizine 25 + 20 expired, Povidone-Iodine
+ * 20 (expiring soon), Alcohol Swabs 80, Glucose Test Strips 0 (out), Digital Thermometer 0
+ * (never stocked), Salbutamol 45, Nebulizer Masks 0 (deactivated), Face Masks 110.
  */
 class ShowcaseDataSeeder extends Seeder
 {
     private Carbon $today;
+
+    /** The real time the seeder started, for the "last 24 hours" cases. */
+    private Carbon $now;
 
     /** item key => Item */
     private array $items = [];
@@ -55,6 +60,7 @@ class ShowcaseDataSeeder extends Seeder
     public function run(): void
     {
         $this->today = today();
+        $this->now = now();
 
         try {
             DB::transaction(function () {
@@ -71,6 +77,8 @@ class ShowcaseDataSeeder extends Seeder
                 $this->salbutamol();
                 $this->nebulizerMasks();
                 $this->faceMasks();
+                $this->caseSensitiveBarcode();
+                $this->lastDay();
             });
         } finally {
             Carbon::setTestNow();
@@ -232,7 +240,55 @@ class ShowcaseDataSeeder extends Seeder
         $this->issue('masks', 12, 'FM-902', 40, 'Outpatient Clinic', 'reem');
     }
 
+    /**
+     * A barcode with letters, stored exactly as printed: scanning it finds the item only with the
+     * same capitals, while the Inventory search finds it however it is typed.
+     */
+    private function caseSensitiveBarcode(): void
+    {
+        ItemBarcode::create(['item_id' => $this->items['strips']->id, 'manufacturer_id' => $this->manufacturer('Medica Labs'), 'barcode' => 'MDL-GTS50a']);
+    }
+
+    /**
+     * Transactions recorded in the last 24 hours, for the edit and cancel rule (decision 2): a
+     * storekeeper changes only their own, within 24 hours of recording them; the admin any.
+     * Signed in as Omar: his issues 3 hours ago and 95 minutes ago (DemoDataSeeder) can be edited;
+     * his issue 30 hours ago, Reem's and Safaa's cannot. Reem also cancelled her own mistake.
+     */
+    private function lastDay(): void
+    {
+        // Omar's own, 3 hours ago: Edit and Cancel are enabled for him.
+        $this->issue('ibuprofen', 0, 'IB-102', 10, 'Pediatrics Ward', 'omar', minutesAgo: 180);
+        // Omar's own, but 30 hours ago: past the 24 hours, so only the admin can change it.
+        $this->issue('cetirizine', 0, 'CT-302', 5, 'Emergency Department', 'omar', minutesAgo: 30 * 60);
+        // Reem's, 5 hours ago: Reem can change it, Omar cannot.
+        $this->issue('swabs', 0, 'AS-501', 20, 'Surgery Ward', 'reem', minutesAgo: 300);
+        // Reem issued to the wrong ward and cancelled it herself 15 minutes later.
+        $wrong = $this->issue('masks', 0, 'FM-902', 10, 'Pediatrics Ward', 'reem', minutesAgo: 240);
+        $this->recently(225, fn () => $this->transactions->cancel($wrong, $this->users['reem']));
+        // Safaa's receipt, 1 hour ago: she can still correct its price or quantity.
+        $this->recently(60, fn () => $this->transactions->recordIncoming([
+            'itemId' => $this->items['salbutamol']->id,
+            'batchNumber' => 'SB-703',
+            'quantity' => 20,
+            'unitCost' => 9.5,
+            'date' => now()->toDateString(),
+            'expiryDate' => $this->today->copy()->addDays(420)->toDateString(),
+            'supplier' => 'MedGlobal',
+            'manufacturer' => 'AeroMed',
+            'manufacturingDate' => $this->today->copy()->subDays(60)->toDateString(),
+        ], $this->users['safaa']));
+    }
+
     // ---- Steps, each at its own moment ------------------------------------------------------
+
+    /** Runs $step with the clock set to $minutesAgo before the seeder started. */
+    private function recently(int $minutesAgo, callable $step): mixed
+    {
+        Carbon::setTestNow($this->now->copy()->subMinutes($minutesAgo));
+
+        return $step();
+    }
 
     /** Runs $step with the clock set to $daysAgo at a working hour, so its records carry that time. */
     private function at(int $daysAgo, callable $step, int $hour = 10): mixed
@@ -261,15 +317,19 @@ class ShowcaseDataSeeder extends Seeder
         return $transaction;
     }
 
-    private function issue(string $item, int $daysAgo, string $batch, int $quantity, string $recipient, string $by): Transaction
+    /** At 13:00 $daysAgo, or, with $minutesAgo, that long before the seeder started. */
+    private function issue(string $item, int $daysAgo, string $batch, int $quantity, string $recipient, string $by,
+        ?int $minutesAgo = null): Transaction
     {
-        return $this->at($daysAgo, fn () => $this->transactions->recordIssue([
+        $step = fn () => $this->transactions->recordIssue([
             'itemId' => $this->items[$item]->id,
             'batchId' => $this->batches[$batch],
             'quantity' => $quantity,
-            'date' => $this->day($daysAgo),
+            'date' => now()->toDateString(),
             'recipient' => $recipient,
-        ], $this->users[$by]), hour: 13);
+        ], $this->users[$by]);
+
+        return $minutesAgo === null ? $this->at($daysAgo, $step, hour: 13) : $this->recently($minutesAgo, $step);
     }
 
     private function dispose(string $item, int $daysAgo, string $batch, int $quantity, string $by): Transaction
